@@ -47,6 +47,10 @@
           <label>Negara
             <select id="reg-country" required></select>
           </label>
+          <label>Sandi <span class="muted" style="font-weight:400">(opsional)</span>
+            <input id="reg-password" type="password" maxlength="32" placeholder="Kosongkan jika tidak perlu">
+            <small>Jika diisi, sandi wajib dimasukkan setiap masuk (4–32 karakter).</small>
+          </label>
           <button class="btn-primary" type="submit">Daftar Sekarang</button>
           <p class="auth-note">Setelah mendaftar kamu akan mendapatkan <b>nomor Mensaje acak 8 digit</b> untuk dihubungi pengguna lain.</p>
         </form>
@@ -59,8 +63,11 @@
           <label>Username
             <input id="login-username" type="text" maxlength="20" placeholder="username kamu" required>
           </label>
+          <label>Sandi <span class="muted" style="font-weight:400">(jika akunmu punya)</span>
+            <input id="login-password" type="password" maxlength="32" placeholder="Kosongkan jika tidak punya">
+          </label>
           <button class="btn-primary" type="submit">Masuk</button>
-          <p class="auth-note">Masukkan nomor 8 digit dan username yang kamu daftarkan.</p>
+          <p class="auth-note">Masuk dengan nomor + username yang kamu daftarkan. Isi sandi jika akunmu dilindungi sandi.</p>
         </form>
       </div>
 
@@ -90,9 +97,6 @@
       <header class="side-header">
         <button id="btn-profile" class="avatar" title="Profil"></button>
         <div class="side-actions">
-          <button id="btn-admin" class="icon-btn hidden" title="Panel Admin 👑">
-            <svg viewBox="0 0 24 24" width="22" height="22"><path fill="#e2b021" d="M2.8 6.5l4.6 3.9L12 4l4.6 6.4 4.6-3.9-1.7 11.5H4.5L2.8 6.5z"/><path fill="#e2b021" d="M4.7 19.5h14.6V21.6H4.7z"/></svg>
-          </button>
           <button id="btn-new-chat" class="icon-btn" title="Chat baru">
             <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M19.5 3h-15A1.5 1.5 0 0 0 3 4.5v15A1.5 1.5 0 0 0 4.5 21h15a1.5 1.5 0 0 0 1.5-1.5v-15A1.5 1.5 0 0 0 19.5 3zm-9.75 13.31-4.2-4.19 1.06-1.06 3.14 3.13 7.63-7.62 1.06 1.06z" opacity="0"/><path fill="currentColor" d="M13.1 7.9h-1.7v3.2H8.2v1.7h3.2V16h1.7v-3.2h3.2v-1.7h-3.2z"/><path fill="currentColor" d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3zm0 16.4c-1.5 0-3-.4-4.2-1.2l-.3-.2-2.7.7.7-2.6-.2-.3A7.4 7.4 0 1 1 12 19.4z"/></svg>
           </button>
@@ -102,6 +106,7 @@
             </button>
             <div id="dropdown-menu" class="dropdown hidden">
               <button id="menu-profile">Profil</button>
+              <button id="menu-settings">⚙️ Pengaturan</button>
               <button id="menu-logout" class="danger">Keluar</button>
             </div>
           </div>
@@ -159,27 +164,50 @@
         </div>
       </div>
 
-      <!-- PANEL ADMIN 👑 -->
-      <div id="admin-panel" class="side-panel hidden">
-        <header class="panel-header gold">
-          <button id="btn-close-admin" class="icon-btn"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 4l-1.4 1.4L16.2 11H4v2h12.2l-5.6 5.6L12 20l8-8z" transform="rotate(180 12 12)"/></svg></button>
-          <h3>👑 Panel Admin</h3>
+      <!-- PANEL PENGATURAN (⚙️) — fitur admin ada di dalamnya -->
+      <div id="settings-panel" class="side-panel hidden">
+        <header class="panel-header">
+          <button id="btn-close-settings" class="icon-btn"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 4l-1.4 1.4L16.2 11H4v2h12.2l-5.6 5.6L12 20l8-8z" transform="rotate(180 12 12)"/></svg></button>
+          <h3>Pengaturan</h3>
         </header>
-        <div class="admin-body">
-          <div class="admin-note">Kamu masuk sebagai <b>admin</b> — kelola semua pengguna Mensaje dari sini.</div>
-          <div class="admin-stats">
-            <div class="stat"><b id="st-users">0</b><span>Pengguna</span></div>
-            <div class="stat"><b id="st-online">0</b><span>Online</span></div>
-            <div class="stat"><b id="st-msgs">0</b><span>Pesan</span></div>
+        <div class="settings-body">
+          <div class="settings-me">
+            <div id="settings-avatar" class="avatar lg"></div>
+            <div class="settings-me-info">
+              <div id="settings-name" class="settings-me-name">-</div>
+              <div id="settings-number" class="muted">-</div>
+            </div>
+            <button id="btn-settings-profile" class="btn-outline small">Profil</button>
           </div>
-          <div class="admin-search">
-            <input id="admin-search" type="text" placeholder="Cari nama / nomor…">
+
+          <!-- FITUR ADMIN: hanya tampil untuk akun admin -->
+          <div id="admin-section" class="hidden">
+            <div class="panel-label">👑 Fitur Admin</div>
+            <div class="admin-note">Kamu masuk sebagai <b>admin</b> — kelola seluruh pengguna Mensaje dari sini.</div>
+            <div class="admin-stats">
+              <div class="stat"><b id="st-users">0</b><span>Pengguna</span></div>
+              <div class="stat"><b id="st-online">0</b><span>Online</span></div>
+              <div class="stat"><b id="st-msgs">0</b><span>Pesan</span></div>
+            </div>
+            <div class="admin-broadcast">
+              <textarea id="broadcast-text" maxlength="1000" rows="3" placeholder="📢 Tulis pengumuman untuk SEMUA pengguna…"></textarea>
+              <button id="btn-broadcast" class="btn-primary small">Kirim Pengumuman</button>
+            </div>
+            <div class="admin-search">
+              <input id="admin-search" type="text" placeholder="Cari nama / nomor…">
+            </div>
+            <div class="panel-label">Kelola Pengguna</div>
+            <div id="admin-user-list"></div>
+            <p class="auth-note center" style="padding:12px 20px">
+              ✓ = centang biru &nbsp;•&nbsp; ✨ = tampilan khusus &nbsp;•&nbsp; ✏️ = ubah nomor &nbsp;•&nbsp; 👑 = jadikan admin &nbsp;•&nbsp; 🗑️ = hapus pengguna
+            </p>
           </div>
-          <div class="panel-label">Semua Pengguna</div>
-          <div id="admin-user-list"></div>
-          <p class="auth-note center" style="padding:14px 20px">
-            ✅ = centang biru &nbsp;•&nbsp; ✨ = tampilan khusus &nbsp;•&nbsp; ✏️ = ubah nomor sesuka hati (4–15 digit, harus unik)
-          </p>
+
+          <div class="panel-label">Umum</div>
+          <div class="settings-actions">
+            <button id="btn-settings-logout" class="btn-danger">Keluar dari Mensaje</button>
+            <p class="auth-note center">Mensaje Web v1.0 — chat, telepon &amp; video call</p>
+          </div>
         </div>
       </div>
     </aside>

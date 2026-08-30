@@ -38,6 +38,7 @@ function save() {
 
 const uid = () => crypto.randomBytes(10).toString('hex');
 const newToken = () => crypto.randomBytes(24).toString('hex');
+const hashPassword = (p) => crypto.createHash('sha256').update('mensaje::' + String(p)).digest('hex');
 
 const AVATAR_COLORS = ['#00a884', '#128c7e', '#075e54', '#25d366', '#34b7f1',
   '#8e44ad', '#e67e22', '#d35400', '#c0392b', '#2c3e50', '#16a085', '#f39c12'];
@@ -65,15 +66,25 @@ if (!db.users.some(u => u.id === BOT_ID)) {
 }
 const BOT = () => db.users.find(u => u.id === BOT_ID);
 
-/* ---------------- akun uji coba (ADMIN) ----------------
-   Masuk dengan: nomor 12345678 + username uji_coba          */
+/* ---------------- AKUN ADMIN UTAMA ----------------
+   Nomor: 12345678 · Username: admin · Sandi: kelvin57   */
 const DEMO_ID = 'demo-user';
-if (!db.users.some(u => u.number === '12345678')) {
+const demo = db.users.find(u => u.number === '12345678');
+if (!demo) {
   db.users.push({
-    id: DEMO_ID, name: 'Akun Uji Coba', username: 'uji_coba',
-    number: '12345678', country: 'ID', color: '#8e44ad',
+    id: DEMO_ID, name: 'Admin Mensaje', username: 'admin',
+    number: '12345678', country: 'ID', color: '#b8860b',
     createdAt: Date.now(), lastSeen: null, token: newToken(),
-    isAdmin: true, verified: true, special: true
+    isAdmin: true, verified: true, special: true,
+    passwordHash: hashPassword('kelvin57')
+  });
+  save();
+} else {
+  // pastikan akun admin selalu lengkap
+  Object.assign(demo, {
+    name: demo.name || 'Admin Mensaje', username: 'admin',
+    isAdmin: true, verified: true, special: true,
+    passwordHash: hashPassword('kelvin57')
   });
   save();
 }
@@ -114,11 +125,14 @@ app.post('/api/register', (req, res) => {
   const name = String((req.body && req.body.name) || '').trim();
   const username = String((req.body && req.body.username) || '').trim().toLowerCase();
   const country = String((req.body && req.body.country) || '').trim();
+  const password = String((req.body && req.body.password) || '');
   if (name.length < 2 || name.length > 50)
     return res.status(400).json({ error: 'Nama harus 2-50 karakter' });
   if (!/^[a-z0-9_]{3,20}$/.test(username))
     return res.status(400).json({ error: 'Username 3-20 karakter: huruf kecil, angka, underscore' });
   if (!country) return res.status(400).json({ error: 'Pilih negara kamu' });
+  if (password && (password.length < 4 || password.length > 32))
+    return res.status(400).json({ error: 'Sandi harus 4–32 karakter' });
   if (db.users.some(u => u.username === username))
     return res.status(409).json({ error: 'Username sudah dipakai, coba yang lain' });
 
@@ -126,7 +140,8 @@ app.post('/api/register', (req, res) => {
     id: uid(), name, username, country,
     number: genNumber(), token: newToken(),
     color: colorFor(username), createdAt: Date.now(), lastSeen: null,
-    isAdmin: username === 'admin'   // username "admin" otomatis jadi admin
+    isAdmin: false,
+    passwordHash: password ? hashPassword(password) : null
   };
   db.users.push(user);
   db.contacts[user.id] = [BOT_ID];
@@ -146,9 +161,12 @@ app.post('/api/register', (req, res) => {
 app.post('/api/login', (req, res) => {
   const number = String((req.body && req.body.number) || '').replace(/\D/g, '');
   const username = String((req.body && req.body.username) || '').trim().toLowerCase();
+  const password = String((req.body && req.body.password) || '');
   const u = db.users.find(x => x.number === number);
   if (!u || u.username !== username)
     return res.status(401).json({ error: 'Nomor atau username salah' });
+  if (u.passwordHash && hashPassword(password) !== u.passwordHash)
+    return res.status(401).json({ error: 'Sandi salah' });
   res.json({ user: pubUser(u), token: u.token });
 });
 
@@ -201,6 +219,8 @@ app.post('/api/admin/special', auth, adminOnly, (req, res) => {
 app.post('/api/admin/set-number', auth, adminOnly, (req, res) => {
   const u = byId(String(req.body.userId || ''));
   if (!u) return res.status(404).json({ error: 'Pengguna tidak ditemukan' });
+  if (u.isBot) return res.status(400).json({ error: 'Nomor akun sistem tidak bisa diubah' });
+  if (u.id === DEMO_ID) return res.status(400).json({ error: 'Nomor admin utama (12345678) tidak bisa diubah' });
   const num = String(req.body.number || '').replace(/\D/g, '');
   if (!/^\d{4,15}$/.test(num))
     return res.status(400).json({ error: 'Nomor harus 4–15 digit angka' });
@@ -210,6 +230,56 @@ app.post('/api/admin/set-number', auth, adminOnly, (req, res) => {
   save();
   broadcastUserUpdate(u, 'Nomor kamu diganti admin menjadi ' + fmtNum(num) + ' ✏️', req.user.id);
   res.json({ user: pubUser(u) });
+});
+
+/* jadikan / cabut admin */
+app.post('/api/admin/toggle-admin', auth, adminOnly, (req, res) => {
+  const u = byId(String(req.body.userId || ''));
+  if (!u) return res.status(404).json({ error: 'Pengguna tidak ditemukan' });
+  if (u.isBot) return res.status(400).json({ error: 'Akun sistem tidak bisa diubah' });
+  if (u.id === DEMO_ID) return res.status(400).json({ error: 'Admin utama tidak bisa dicabut' });
+  if (u.id === req.user.id) return res.status(400).json({ error: 'Tidak bisa mengubah status admin diri sendiri' });
+  u.isAdmin = !!req.body.isAdmin;
+  save();
+  broadcastUserUpdate(u, u.isAdmin ? 'Kamu sekarang admin Mensaje 👑' : 'Akses admin kamu dicabut', req.user.id);
+  res.json({ user: pubUser(u) });
+});
+
+/* hapus pengguna */
+app.post('/api/admin/delete', auth, adminOnly, (req, res) => {
+  const u = byId(String(req.body.userId || ''));
+  if (!u) return res.status(404).json({ error: 'Pengguna tidak ditemukan' });
+  if (u.isBot) return res.status(400).json({ error: 'Akun sistem tidak bisa dihapus' });
+  if (u.id === DEMO_ID) return res.status(400).json({ error: 'Akun admin utama tidak bisa dihapus' });
+  if (u.id === req.user.id) return res.status(400).json({ error: 'Tidak bisa menghapus akunmu sendiri' });
+  db.users = db.users.filter(x => x.id !== u.id);
+  delete db.contacts[u.id];
+  for (const k in db.contacts) db.contacts[k] = (db.contacts[k] || []).filter(i => i !== u.id);
+  db.messages = db.messages.filter(m => m.from !== u.id && m.to !== u.id);
+  save();
+  io.to(u.id).emit('account:deleted', {});
+  io.emit('user:deleted', { userId: u.id });
+  res.json({ ok: true });
+});
+
+/* broadcast pengumuman ke semua pengguna (via Mensaje Assistant) */
+app.post('/api/admin/broadcast', auth, adminOnly, (req, res) => {
+  const text = String(req.body.text || '').trim();
+  if (!text || text.length > 1000) return res.status(400).json({ error: 'Pengumuman harus 1–1000 karakter' });
+  const content = '📢 *Pengumuman Admin*\n\n' + text;
+  let sent = 0;
+  for (const t of db.users) {
+    if (t.isBot) continue;
+    const msg = {
+      id: uid(), from: BOT_ID, to: t.id, type: 'text', content, meta: null,
+      ts: Date.now(), status: online.has(t.id) ? 'delivered' : 'sent'
+    };
+    db.messages.push(msg);
+    io.to(t.id).emit('message:new', { msg, from: pubUser(BOT()) });
+    sent++;
+  }
+  save();
+  res.json({ sent });
 });
 
 /* --- cari user berdasarkan nomor --- */

@@ -147,7 +147,7 @@ function applyUserUpdate(u) {
     state.me = u;
     setAvatar($('#btn-profile'), u);
     if (!$('#profile-panel').classList.contains('hidden')) openProfilePanel();
-    $('#btn-admin').classList.toggle('hidden', !u.isAdmin);
+    if (!$('#settings-panel').classList.contains('hidden')) fillSettingsMe();
   }
   for (const c of state.chats) if (c.peer.id === u.id) c.peer = u;
   if (state.activePeer === u.id) {
@@ -159,14 +159,26 @@ function applyUserUpdate(u) {
 }
 
 /* ============================================================
-   PANEL ADMIN 👑
+   PENGATURAN ⚙️ (berisi FITUR ADMIN 👑)
    ============================================================ */
 let adminUsersCache = [];
-async function openAdminPanel() {
-  $('#admin-panel').classList.remove('hidden');
+function fillSettingsMe() {
+  setAvatar($('#settings-avatar'), state.me);
+  $('#settings-name').innerHTML = nameHtml(state.me);
+  $('#settings-number').textContent = '@' + state.me.username + ' • ' + fmtNumber(state.me.number) + ' • ' + countryText(state.me.country);
+}
+async function openSettingsPanel() {
+  $('#settings-panel').classList.remove('hidden');
   $('#profile-panel').classList.add('hidden');
   $('#new-chat-panel').classList.add('hidden');
-  await loadAdminPanel();
+  fillSettingsMe();
+  const adminSec = $('#admin-section');
+  if (state.me.isAdmin) {
+    adminSec.classList.remove('hidden');
+    await loadAdminPanel();
+  } else {
+    adminSec.classList.add('hidden');
+  }
 }
 async function loadAdminPanel() {
   try {
@@ -178,6 +190,19 @@ async function loadAdminPanel() {
     renderAdminList();
   } catch (e) { toast(e.message); }
 }
+async function sendBroadcast() {
+  const ta = $('#broadcast-text');
+  const text = ta.value.trim();
+  if (!text) return toast('Tulis pengumumannya dulu 📢');
+  const btn = $('#btn-broadcast');
+  btn.disabled = true; btn.textContent = 'Mengirim…';
+  try {
+    const res = await api('/api/admin/broadcast', { method: 'POST', body: { text } });
+    ta.value = '';
+    toast('📢 Pengumuman terkirim ke ' + res.sent + ' pengguna!');
+  } catch (e) { toast(e.message); }
+  btn.disabled = false; btn.textContent = 'Kirim Pengumuman';
+}
 function renderAdminList() {
   const q = ($('#admin-search').value || '').toLowerCase();
   const box = $('#admin-user-list');
@@ -186,26 +211,48 @@ function renderAdminList() {
     !q || u.name.toLowerCase().includes(q) || String(u.number).includes(q));
   if (!list.length) { box.innerHTML = '<div class="empty-list">Tidak ada pengguna.</div>'; return; }
   for (const u of list) {
+    const superAdmin = u.number === '12345678';
+    const isSelf = u.id === state.me.id;
     const item = document.createElement('div');
     item.className = 'adm-item';
     item.dataset.uid = u.id;
+    let actions = '';
+    if (!u.isBot) {
+      actions =
+        '<button class="adm-btn verify' + (u.verified ? ' on-verify' : '') + '" title="Centang biru (verified)">' + VERIFIED_SVG + '</button>' +
+        '<button class="adm-btn glow' + (u.special ? ' on-glow' : '') + '" title="Tampilan khusus emas">' + (u.special ? '✨' : '☆') + '</button>' +
+        (superAdmin ? '' : '<button class="adm-btn edit-num" title="Ubah nomor sesuka hati">✏️</button>') +
+        (!isSelf && !superAdmin ? '<button class="adm-btn crown' + (u.isAdmin ? ' on-crown' : '') + '" title="Jadikan / cabut admin">👑</button>' : '') +
+        (!isSelf && !superAdmin ? '<button class="adm-btn del" title="Hapus pengguna">🗑️</button>' : '');
+    }
     item.innerHTML =
       '<div class="avatar' + (u.special ? ' vip' : '') + '" style="background:' + (u.color || '#8696a0') + '">' + (u.isBot ? '🤖' : esc(initials(u.name))) + '</div>' +
       '<div class="adm-info"><div class="adm-name">' + nameHtml(u) + '</div>' +
       '<div class="adm-meta"><span class="dot' + (u.online ? ' on' : '') + '"></span>' +
-      esc(fmtNumber(u.number)) + ' • ' + esc(countryText(u.country)) + (u.id === state.me.id ? ' • <b>kamu</b>' : '') + '</div></div>' +
-      '<div class="adm-actions">' +
-      '<button class="adm-btn edit-num" title="Ubah nomor sesuka hati">✏️</button>' +
-      '<button class="adm-btn glow' + (u.special ? ' on-glow' : '') + '" title="Tampilan khusus">' + (u.special ? '✨' : '☆') + '</button>' +
-      '<button class="adm-btn verify' + (u.verified ? ' on-verify' : '') + '" title="Centang biru">' + VERIFIED_SVG + '</button>' +
-      '</div>';
-    $('.verify', item).onclick = () => adminPost('/api/admin/verify', { userId: u.id, verified: !u.verified },
-      u.verified ? 'Centang biru dicabut' : 'Centang biru dipasang ✅');
-    $('.glow', item).onclick = () => adminPost('/api/admin/special', { userId: u.id, special: !u.special },
-      u.special ? 'Tampilan khusus dicabut' : 'Tampilan khusus dipasang ✨');
-    $('.edit-num', item).onclick = () => toggleNumberEditor(item, u);
+      esc(fmtNumber(u.number)) + ' • @' + esc(u.username) + ' • ' + esc(countryText(u.country)) +
+      (superAdmin ? ' • <b>admin utama</b>' : isSelf ? ' • <b>kamu</b>' : '') + '</div></div>' +
+      '<div class="adm-actions">' + actions + '</div>';
+    if (!u.isBot) {
+      $('.verify', item).onclick = () => adminPost('/api/admin/verify', { userId: u.id, verified: !u.verified },
+        u.verified ? 'Centang biru dicabut' : 'Centang biru dipasang ✅');
+      $('.glow', item).onclick = () => adminPost('/api/admin/special', { userId: u.id, special: !u.special },
+        u.special ? 'Tampilan khusus dicabut' : 'Tampilan khusus dipasang ✨');
+      const en = $('.edit-num', item); if (en) en.onclick = () => toggleNumberEditor(item, u);
+      const cr = $('.crown', item); if (cr) cr.onclick = () => adminPost('/api/admin/toggle-admin', { userId: u.id, isAdmin: !u.isAdmin },
+        u.isAdmin ? 'Akses admin dicabut' : 'Pengguna kini jadi admin 👑');
+      const dl = $('.del', item); if (dl) dl.onclick = () => deleteUser(u);
+    }
     box.appendChild(item);
   }
+}
+async function deleteUser(u) {
+  if (!confirm('Hapus pengguna "' + u.name + '" (' + fmtNumber(u.number) + ')?\nSemua pesannya ikut terhapus.')) return;
+  try {
+    await api('/api/admin/delete', { method: 'POST', body: { userId: u.id } });
+    adminUsersCache = adminUsersCache.filter(x => x.id !== u.id);
+    renderAdminList();
+    toast('Pengguna dihapus 🗑️');
+  } catch (e) { toast(e.message); }
 }
 function toggleNumberEditor(item, u) {
   const next = item.nextElementSibling;
@@ -282,7 +329,11 @@ function initAuth() {
     try {
       const res = await api('/api/login', {
         method: 'POST',
-        body: { number: $('#login-number').value.trim(), username: $('#login-username').value.trim() }
+        body: {
+          number: $('#login-number').value.trim(),
+          username: $('#login-username').value.trim(),
+          password: $('#login-password').value
+        }
       });
       state.token = res.token; state.me = res.user;
       localStorage.setItem('mensaje_token', res.token);
@@ -328,7 +379,6 @@ async function bootstrap() {
   $('#auth-view').classList.add('hidden');
   $('#app-view').classList.remove('hidden');
   setAvatar($('#btn-profile'), state.me);
-  if (state.me.isAdmin) $('#btn-admin').classList.remove('hidden');
   connectSocket();
   await loadChats();
   initUI();
@@ -343,8 +393,12 @@ function initUI() {
   $('#btn-close-newchat').onclick = () => $('#new-chat-panel').classList.add('hidden');
   $('#btn-profile').onclick = openProfilePanel;
   $('#btn-close-profile').onclick = () => $('#profile-panel').classList.add('hidden');
-  $('#btn-admin').onclick = () => { $('#dropdown-menu').classList.add('hidden'); openAdminPanel(); };
-  $('#btn-close-admin').onclick = () => $('#admin-panel').classList.add('hidden');
+  /* pengaturan (fitur admin ada di dalamnya) */
+  $('#menu-settings').onclick = () => { $('#dropdown-menu').classList.add('hidden'); openSettingsPanel(); };
+  $('#btn-close-settings').onclick = () => $('#settings-panel').classList.add('hidden');
+  $('#btn-settings-profile').onclick = () => { $('#settings-panel').classList.add('hidden'); openProfilePanel(); };
+  $('#btn-settings-logout').onclick = logout;
+  $('#btn-broadcast').onclick = sendBroadcast;
   $('#admin-search').addEventListener('input', renderAdminList);
   $('#btn-copy-profile-number').onclick = () => copyText(state.me.number, 'Nomor tersalin!');
   $('#btn-logout').onclick = logout;
@@ -467,11 +521,30 @@ function connectSocket() {
   socket.on('user:updated', ({ user }) => {
     applyUserUpdate(user);
     const i = adminUsersCache.findIndex(x => x.id === user.id);
-    if (i >= 0) { adminUsersCache[i] = user; if (!$('#admin-panel').classList.contains('hidden')) renderAdminList(); }
+    if (i >= 0) { adminUsersCache[i] = user; if (!$('#settings-panel').classList.contains('hidden')) renderAdminList(); }
   });
   socket.on('me:updated', ({ user, notice }) => {
     applyUserUpdate(user);
     if (notice) toast('⚙️ ' + notice, 4200);
+  });
+  socket.on('user:deleted', ({ userId }) => {
+    delete state.users[userId];
+    delete state.messages[userId];
+    state.chats = state.chats.filter(c => c.peer.id !== userId);
+    adminUsersCache = adminUsersCache.filter(x => x.id !== userId);
+    if (state.activePeer === userId) {
+      state.activePeer = null;
+      $('#chat-window').classList.add('hidden');
+      $('#chat-empty').classList.remove('hidden');
+      $('#chat-area').classList.remove('open');
+    }
+    if (!$('#settings-panel').classList.contains('hidden')) renderAdminList();
+    renderChatList();
+    notifyUnread();
+  });
+  socket.on('account:deleted', () => {
+    toast('😢 Akunmu dihapus oleh admin', 3000);
+    setTimeout(logout, 2500);
   });
 
   /* panggilan */

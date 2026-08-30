@@ -16,12 +16,24 @@ Aplikasi chat web mirip WhatsApp: registrasi dapat nomor acak **8 digit**, kirim
 
 ## 👑 Fitur Admin
 
-- **Panel Admin** tersembunyi di ikon mahkota (sidebar), berisi statistik (pengguna/online/pesan) dan daftar semua pengguna
-- ✅ **Centang biru** — pasang/cabut lencana verified pada nomor siapa pun
-- ✏️ **Ubah nomor sesuka hati** — admin bisa mengganti nomornya sendiri atau nomor orang lain jadi "nomor cantik" (4–15 digit, harus unik); perubahan langsung terkirim real-time ke pengguna tersebut
-- ✨ **Tampilan khusus** — nama gradasi emas berkilau + cincin avatar emas untuk pengguna VIP
-- **Akun uji coba (sudah admin, verified & spesial):** masuk dengan nomor `12345678` dan username `uji_coba`
-- Cara lain jadi admin: daftar dengan username persis **`admin`**
+Fitur admin terletak di **menu ⋯ → ⚙️ Pengaturan → Fitur Admin** (hanya tampil untuk akun admin).
+
+**Akun admin utama (sudah verified ✅ + tampilan emas ✨):**
+- Nomor: `12345678`
+- Username: `admin`
+- Sandi: `kelvin57`
+
+**Fitur yang tersedia di panel admin:**
+- 📊 Statistik live (pengguna / online / pesan)
+- ✅ **Centang biru** — pasang/cabut lencana verified siapa pun
+- ✨ **Tampilan khusus** — nama gradasi emas + cincin avatar emas
+- ✏️ **Ubah nomor sesuka hati** — nomor cantik 4–15 digit (harus unik)
+- 👑 **Jadikan / cabut admin** lain
+- 🗑️ **Hapus pengguna** (korban langsung dikeluarkan real-time)
+- 📢 **Broadcast pengumuman** ke semua pengguna (lewat Mensaje Assistant)
+- Semua perubahan terkirim real-time ke pengguna terkait
+
+Sandi juga bersifat **opsional saat registrasi** — akun bersandi wajib memasukkan sandi saat masuk.
 
 ## Menjalankan
 
