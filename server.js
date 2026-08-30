@@ -38,7 +38,12 @@ function save() {
 
 const uid = () => crypto.randomBytes(10).toString('hex');
 const newToken = () => crypto.randomBytes(24).toString('hex');
-const hashPassword = (p) => crypto.createHash('sha256').update('mensaje::' + String(p)).digest('hex');
+/* sandi dinormalisasi: tanpa spasi/zero-width, huruf besar/kecil sama saja */
+const normPw = (p) => String(p)
+  .replace(/[\u200B-\u200D\uFEFF]/g, '')  // karakter tak kasat mata (zero-width)
+  .replace(/\s+/g, '')                    // semua spasi (termasuk dari copy-paste)
+  .toLowerCase();
+const hashPassword = (p) => crypto.createHash('sha256').update('mensaje::' + normPw(p)).digest('hex');
 
 const AVATAR_COLORS = ['#00a884', '#128c7e', '#075e54', '#25d366', '#34b7f1',
   '#8e44ad', '#e67e22', '#d35400', '#c0392b', '#2c3e50', '#16a085', '#f39c12'];
@@ -108,7 +113,11 @@ function pubUser(u) {
 /* ---------------- express app ---------------- */
 const app = express();
 app.use(express.json({ limit: '2mb' }));
-app.use((req, res, next) => { res.setHeader('X-Content-Type-Options', 'nosniff'); next(); });
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'no-store'); // selalu muat versi terbaru
+  next();
+});
 app.use(express.static(path.join(ROOT, 'public')));
 app.use('/uploads', express.static(UP_DIR));
 
@@ -125,13 +134,13 @@ app.post('/api/register', (req, res) => {
   const name = String((req.body && req.body.name) || '').trim();
   const username = String((req.body && req.body.username) || '').trim().toLowerCase();
   const country = String((req.body && req.body.country) || '').trim();
-  const password = String((req.body && req.body.password) || '').trim();
+const password = String((req.body && req.body.password) || '').trim();
   if (name.length < 2 || name.length > 50)
     return res.status(400).json({ error: 'Nama harus 2-50 karakter' });
   if (!/^[a-z0-9_]{3,20}$/.test(username))
     return res.status(400).json({ error: 'Username 3-20 karakter: huruf kecil, angka, underscore' });
   if (!country) return res.status(400).json({ error: 'Pilih negara kamu' });
-  if (password && (password.length < 4 || password.length > 32))
+  if (password && (normPw(password).length < 4 || password.length > 32))
     return res.status(400).json({ error: 'Sandi harus 4–32 karakter' });
   if (db.users.some(u => u.username === username))
     return res.status(409).json({ error: 'Username sudah dipakai, coba yang lain' });
@@ -163,10 +172,15 @@ app.post('/api/login', (req, res) => {
   const username = String((req.body && req.body.username) || '').trim().toLowerCase();
   const password = String((req.body && req.body.password) || '').trim();
   const u = db.users.find(x => x.number === number);
-  if (!u || u.username !== username)
+  if (!u || u.username !== username) {
+    console.log('[login] GAGAL: nomor/username tidak cocok ->', number, username);
     return res.status(401).json({ error: 'Nomor atau username salah' });
-  if (u.passwordHash && hashPassword(password) !== u.passwordHash)
+  }
+  if (u.passwordHash && hashPassword(password) !== u.passwordHash) {
+    console.log('[login] SANDI SALAH untuk', u.number, '- browser mengirim:', JSON.stringify(password), '(panjang:', password.length + ')');
     return res.status(401).json({ error: 'Sandi salah' });
+  }
+  console.log('[login] berhasil:', u.number, u.username);
   res.json({ user: pubUser(u), token: u.token });
 });
 
