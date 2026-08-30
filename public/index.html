@@ -48,7 +48,10 @@
             <select id="reg-country" required></select>
           </label>
           <label>Sandi <span class="muted" style="font-weight:400">(opsional)</span>
-            <input id="reg-password" type="password" maxlength="32" placeholder="Kosongkan jika tidak perlu">
+            <div class="pw-wrap">
+              <input id="reg-password" type="password" maxlength="32" placeholder="Kosongkan jika tidak perlu" autocapitalize="off" autocorrect="off" spellcheck="false">
+              <button type="button" class="pw-eye" data-for="reg-password" title="Lihat sandi">👁️</button>
+            </div>
             <small>Jika diisi, sandi wajib dimasukkan setiap masuk (4–32 karakter).</small>
           </label>
           <button class="btn-primary" type="submit">Daftar Sekarang</button>
@@ -64,7 +67,11 @@
             <input id="login-username" type="text" maxlength="20" placeholder="username kamu" required>
           </label>
           <label>Sandi <span class="muted" style="font-weight:400">(jika akunmu punya)</span>
-            <input id="login-password" type="password" maxlength="32" placeholder="Kosongkan jika tidak punya">
+            <div class="pw-wrap">
+              <input id="login-password" type="password" maxlength="32" placeholder="Kosongkan jika tidak punya" autocapitalize="off" autocorrect="off" spellcheck="false">
+              <button type="button" class="pw-eye" data-for="login-password" title="Lihat sandi">👁️</button>
+            </div>
+            <small>Perhatikan huruf besar/kecil — keyboard HP sering mengubah huruf pertama jadi kapital.</small>
           </label>
           <button class="btn-primary" type="submit">Masuk</button>
           <p class="auth-note">Masuk dengan nomor + username yang kamu daftarkan. Isi sandi jika akunmu dilindungi sandi.</p>

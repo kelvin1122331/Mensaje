@@ -299,6 +299,16 @@ function initAuth() {
   $('#tab-register').onclick = () => switchTab(true);
   $('#tab-login').onclick = () => switchTab(false);
 
+  /* tombol 👁️ lihat/sembunyikan sandi */
+  $$('.pw-eye').forEach(btn => {
+    btn.onclick = () => {
+      const inp = document.getElementById(btn.dataset.for);
+      if (!inp) return;
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+      btn.style.opacity = inp.type === 'text' ? '1' : '.75';
+    };
+  });
+
   $('#form-register').onsubmit = async (e) => {
     e.preventDefault();
     const btn = $('#form-register .btn-primary');
@@ -309,7 +319,8 @@ function initAuth() {
         body: {
           name: $('#reg-name').value.trim(),
           username: $('#reg-username').value.trim(),
-          country: $('#reg-country').value
+          country: $('#reg-country').value,
+          password: $('#reg-password').value.trim()
         }
       });
       state.token = res.token; state.me = res.user;
@@ -332,7 +343,7 @@ function initAuth() {
         body: {
           number: $('#login-number').value.trim(),
           username: $('#login-username').value.trim(),
-          password: $('#login-password').value
+          password: $('#login-password').value.trim()
         }
       });
       state.token = res.token; state.me = res.user;

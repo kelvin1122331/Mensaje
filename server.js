@@ -125,7 +125,7 @@ app.post('/api/register', (req, res) => {
   const name = String((req.body && req.body.name) || '').trim();
   const username = String((req.body && req.body.username) || '').trim().toLowerCase();
   const country = String((req.body && req.body.country) || '').trim();
-  const password = String((req.body && req.body.password) || '');
+  const password = String((req.body && req.body.password) || '').trim();
   if (name.length < 2 || name.length > 50)
     return res.status(400).json({ error: 'Nama harus 2-50 karakter' });
   if (!/^[a-z0-9_]{3,20}$/.test(username))
@@ -161,7 +161,7 @@ app.post('/api/register', (req, res) => {
 app.post('/api/login', (req, res) => {
   const number = String((req.body && req.body.number) || '').replace(/\D/g, '');
   const username = String((req.body && req.body.username) || '').trim().toLowerCase();
-  const password = String((req.body && req.body.password) || '');
+  const password = String((req.body && req.body.password) || '').trim();
   const u = db.users.find(x => x.number === number);
   if (!u || u.username !== username)
     return res.status(401).json({ error: 'Nomor atau username salah' });

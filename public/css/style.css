@@ -95,6 +95,13 @@ input, select { font-family: inherit; }
 }
 .btn-danger:hover { background: #fbd3dd; }
 .auth-note { font-size: 13px; color: var(--muted); margin-top: 14px; line-height: 1.45; }
+.pw-wrap { position: relative; }
+.pw-wrap input { padding-right: 48px; }
+.pw-eye {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  font-size: 18px; padding: 6px; border-radius: 8px; opacity: .75;
+}
+.pw-eye:hover { background: #f0f2f5; opacity: 1; }
 .auth-note.center { text-align: center; }
 
 #reg-success { text-align: center; padding: 8px 0 4px; }
