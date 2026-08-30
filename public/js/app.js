@@ -8,7 +8,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const pad = n => String(n).padStart(2, '0');
 const fmtTime = ts => { const d = new Date(ts); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
-const fmtNumber = n => String(n).replace(/(\d{4})(\d{4})/, '$1 $2');
+const fmtNumber = n => String(n).replace(/(\d{4})(?=\d)/g, '$1 ');
 const fmtDur = s => Math.floor(s / 60) + ':' + pad(s % 60);
 const fmtSize = b => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -123,6 +123,118 @@ function setAvatar(el, user) {
   el.style.background = (user && user.color) || '#8696a0';
   el.textContent = initials((user && user.name) || '?');
   if (user && user.isBot) el.textContent = '🤖';
+  el.classList.toggle('vip', !!(user && user.special));
+}
+
+/* ---------- badge: centang biru, admin, spesial ---------- */
+const VERIFIED_SVG = '<svg class="badge-verified" viewBox="0 0 24 24" title="Terverifikasi"><path fill="#129bf0" d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34z"/><path fill="#fff" d="M10.54 16.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36z"/></svg>';
+function badgesHtml(u) {
+  let h = '';
+  if (u.verified) h += VERIFIED_SVG;
+  if (u.isAdmin) h += '<span class="chip chip-admin" title="Admin Mensaje">👑 ADMIN</span>';
+  else if (u.special) h += '<span class="chip chip-special" title="Pengguna spesial">✨ SPESIAL</span>';
+  return h;
+}
+function nameHtml(u) {
+  return '<span class="name-flex"><span class="nm' + (u.special ? ' special-name' : '') + '">' + esc(u.name) + '</span>' + badgesHtml(u) + '</span>';
+}
+
+/* terapkan pembaruan data user (dari admin / socket) ke semua tampilan */
+function applyUserUpdate(u) {
+  if (!u || !u.id) return;
+  state.users[u.id] = u;
+  if (state.me && u.id === state.me.id) {
+    state.me = u;
+    setAvatar($('#btn-profile'), u);
+    if (!$('#profile-panel').classList.contains('hidden')) openProfilePanel();
+    $('#btn-admin').classList.toggle('hidden', !u.isAdmin);
+  }
+  for (const c of state.chats) if (c.peer.id === u.id) c.peer = u;
+  if (state.activePeer === u.id) {
+    setAvatar($('#chat-peer-avatar'), u);
+    $('#chat-peer-name').innerHTML = nameHtml(u);
+    updateHeaderStatus();
+  }
+  renderChatList();
+}
+
+/* ============================================================
+   PANEL ADMIN 👑
+   ============================================================ */
+let adminUsersCache = [];
+async function openAdminPanel() {
+  $('#admin-panel').classList.remove('hidden');
+  $('#profile-panel').classList.add('hidden');
+  $('#new-chat-panel').classList.add('hidden');
+  await loadAdminPanel();
+}
+async function loadAdminPanel() {
+  try {
+    const res = await api('/api/admin/users');
+    adminUsersCache = res.users;
+    $('#st-users').textContent = res.stats.users;
+    $('#st-online').textContent = res.stats.online;
+    $('#st-msgs').textContent = res.stats.messages;
+    renderAdminList();
+  } catch (e) { toast(e.message); }
+}
+function renderAdminList() {
+  const q = ($('#admin-search').value || '').toLowerCase();
+  const box = $('#admin-user-list');
+  box.innerHTML = '';
+  const list = adminUsersCache.filter(u =>
+    !q || u.name.toLowerCase().includes(q) || String(u.number).includes(q));
+  if (!list.length) { box.innerHTML = '<div class="empty-list">Tidak ada pengguna.</div>'; return; }
+  for (const u of list) {
+    const item = document.createElement('div');
+    item.className = 'adm-item';
+    item.dataset.uid = u.id;
+    item.innerHTML =
+      '<div class="avatar' + (u.special ? ' vip' : '') + '" style="background:' + (u.color || '#8696a0') + '">' + (u.isBot ? '🤖' : esc(initials(u.name))) + '</div>' +
+      '<div class="adm-info"><div class="adm-name">' + nameHtml(u) + '</div>' +
+      '<div class="adm-meta"><span class="dot' + (u.online ? ' on' : '') + '"></span>' +
+      esc(fmtNumber(u.number)) + ' • ' + esc(countryText(u.country)) + (u.id === state.me.id ? ' • <b>kamu</b>' : '') + '</div></div>' +
+      '<div class="adm-actions">' +
+      '<button class="adm-btn edit-num" title="Ubah nomor sesuka hati">✏️</button>' +
+      '<button class="adm-btn glow' + (u.special ? ' on-glow' : '') + '" title="Tampilan khusus">' + (u.special ? '✨' : '☆') + '</button>' +
+      '<button class="adm-btn verify' + (u.verified ? ' on-verify' : '') + '" title="Centang biru">' + VERIFIED_SVG + '</button>' +
+      '</div>';
+    $('.verify', item).onclick = () => adminPost('/api/admin/verify', { userId: u.id, verified: !u.verified },
+      u.verified ? 'Centang biru dicabut' : 'Centang biru dipasang ✅');
+    $('.glow', item).onclick = () => adminPost('/api/admin/special', { userId: u.id, special: !u.special },
+      u.special ? 'Tampilan khusus dicabut' : 'Tampilan khusus dipasang ✨');
+    $('.edit-num', item).onclick = () => toggleNumberEditor(item, u);
+    box.appendChild(item);
+  }
+}
+function toggleNumberEditor(item, u) {
+  const next = item.nextElementSibling;
+  if (next && next.classList.contains('adm-edit')) { next.remove(); return; }
+  $$('.adm-edit').forEach(e => e.remove());
+  const ed = document.createElement('div');
+  ed.className = 'adm-edit';
+  ed.innerHTML =
+    '<input id="ed-' + u.id + '" inputmode="numeric" maxlength="15" value="' + esc(u.number) + '">' +
+    '<button class="btn-primary small">Simpan</button><button class="btn-ghost">Batal</button>';
+  $('.btn-ghost', ed).onclick = () => ed.remove();
+  $('.btn-primary', ed).onclick = async () => {
+    const num = $('#ed-' + CSS.escape(u.id), ed).value.replace(/\D/g, '');
+    if (!/^\d{4,15}$/.test(num)) return toast('Nomor harus 4–15 digit angka');
+    await adminPost('/api/admin/set-number', { userId: u.id, number: num }, 'Nomor ' + esc(u.name) + ' → ' + fmtNumber(num) + ' ✅');
+    ed.remove();
+  };
+  item.after(ed);
+  $('input', ed).focus();
+}
+async function adminPost(path, body, okMsg) {
+  try {
+    const res = await api(path, { method: 'POST', body });
+    const i = adminUsersCache.findIndex(x => x.id === res.user.id);
+    if (i >= 0) adminUsersCache[i] = res.user;
+    applyUserUpdate(res.user);
+    renderAdminList();
+    if (okMsg) toast(okMsg);
+  } catch (e) { toast(e.message); }
 }
 
 /* ============================================================
@@ -216,6 +328,7 @@ async function bootstrap() {
   $('#auth-view').classList.add('hidden');
   $('#app-view').classList.remove('hidden');
   setAvatar($('#btn-profile'), state.me);
+  if (state.me.isAdmin) $('#btn-admin').classList.remove('hidden');
   connectSocket();
   await loadChats();
   initUI();
@@ -230,6 +343,9 @@ function initUI() {
   $('#btn-close-newchat').onclick = () => $('#new-chat-panel').classList.add('hidden');
   $('#btn-profile').onclick = openProfilePanel;
   $('#btn-close-profile').onclick = () => $('#profile-panel').classList.add('hidden');
+  $('#btn-admin').onclick = () => { $('#dropdown-menu').classList.add('hidden'); openAdminPanel(); };
+  $('#btn-close-admin').onclick = () => $('#admin-panel').classList.add('hidden');
+  $('#admin-search').addEventListener('input', renderAdminList);
   $('#btn-copy-profile-number').onclick = () => copyText(state.me.number, 'Nomor tersalin!');
   $('#btn-logout').onclick = logout;
   $('#btn-menu').onclick = (e) => { e.stopPropagation(); $('#dropdown-menu').classList.toggle('hidden'); };
@@ -347,6 +463,17 @@ function connectSocket() {
     renderChatList();
   });
 
+  /* pembaruan user oleh admin (real-time ke semua) */
+  socket.on('user:updated', ({ user }) => {
+    applyUserUpdate(user);
+    const i = adminUsersCache.findIndex(x => x.id === user.id);
+    if (i >= 0) { adminUsersCache[i] = user; if (!$('#admin-panel').classList.contains('hidden')) renderAdminList(); }
+  });
+  socket.on('me:updated', ({ user, notice }) => {
+    applyUserUpdate(user);
+    if (notice) toast('⚙️ ' + notice, 4200);
+  });
+
   /* panggilan */
   socket.on('call:incoming', onIncomingCall);
   socket.on('call:answered', onCallAnswered);
@@ -448,9 +575,9 @@ function renderChatList() {
     el.className = 'chat-item' + (state.activePeer === c.peer.id ? ' active' : '');
     const time = c.lastMessage ? listTime(c.lastMessage.ts) : '';
     el.innerHTML =
-      '<div class="avatar" style="background:' + (c.peer.color || '#8696a0') + '">' + (c.peer.isBot ? '🤖' : esc(initials(c.peer.name))) + '</div>' +
+      '<div class="avatar' + (c.peer.special ? ' vip' : '') + '" style="background:' + (c.peer.color || '#8696a0') + '">' + (c.peer.isBot ? '🤖' : esc(initials(c.peer.name))) + '</div>' +
       '<div class="chat-item-body">' +
-      '<div class="chat-item-top"><div class="chat-item-name">' + esc(c.peer.name) + '</div>' +
+      '<div class="chat-item-top"><div class="chat-item-name">' + nameHtml(c.peer) + '</div>' +
       '<div class="chat-item-time' + (c.unread ? ' unread' : '') + '">' + time + '</div></div>' +
       '<div class="chat-item-bottom"><div class="chat-item-preview">' +
       (state.typing[c.peer.id] ? '<span class="typing-text">mengetik…</span>' : previewText(c).html) +
@@ -478,7 +605,7 @@ async function openChat(peerId) {
   $('#chat-window').classList.remove('hidden');
   $('#chat-area').classList.add('open');
   setAvatar($('#chat-peer-avatar'), peer);
-  $('#chat-peer-name').textContent = peer.name;
+  $('#chat-peer-name').innerHTML = nameHtml(peer);
 
   const chat = getChat(peerId);
   if (chat) chat.unread = 0;
@@ -856,8 +983,8 @@ async function openNewChatPanel() {
 function contactItem(u) {
   const el = document.createElement('div');
   el.className = 'contact-item';
-  el.innerHTML = '<div class="avatar" style="background:' + (u.color || '#8696a0') + '">' + (u.isBot ? '🤖' : esc(initials(u.name))) + '</div>' +
-    '<div><div style="font-size:15.5px">' + esc(u.name) + (u.isBot ? ' ✔️' : '') + '</div>' +
+  el.innerHTML = '<div class="avatar' + (u.special ? ' vip' : '') + '" style="background:' + (u.color || '#8696a0') + '">' + (u.isBot ? '🤖' : esc(initials(u.name))) + '</div>' +
+    '<div><div style="font-size:15.5px">' + nameHtml(u) + '</div>' +
     '<div class="num">' + (u.isBot ? 'Asisten resmi Mensaje' : fmtNumber(u.number) + ' • ' + countryText(u.country)) + '</div></div>';
   el.onclick = () => { $('#new-chat-panel').classList.add('hidden'); openChatWith(u); };
   return el;
@@ -871,15 +998,15 @@ function countryText(code) {
 async function findNumber() {
   const n = $('#add-number-input').value.trim();
   const box = $('#find-result');
-  if (!/^\d{8}$/.test(n)) { box.innerHTML = '<div class="find-error">Nomor harus tepat 8 digit angka.</div>'; return; }
+  if (!/^\d{4,15}$/.test(n)) { box.innerHTML = '<div class="find-error">Nomor harus 4–15 digit angka.</div>'; return; }
   box.innerHTML = '<div class="find-error" style="color:#667781">Mencari…</div>';
   try {
     const res = await api('/api/users/by-number/' + n);
     box.innerHTML = '';
     const card = document.createElement('div');
     card.className = 'find-card';
-    card.innerHTML = '<div class="avatar" style="background:' + (res.user.color || '#8696a0') + '">' + esc(initials(res.user.name)) + '</div>' +
-      '<div><div style="font-size:15.5px;font-weight:600">' + esc(res.user.name) + '</div>' +
+    card.innerHTML = '<div class="avatar' + (res.user.special ? ' vip' : '') + '" style="background:' + (res.user.color || '#8696a0') + '">' + esc(initials(res.user.name)) + '</div>' +
+      '<div><div style="font-size:15.5px;font-weight:600">' + nameHtml(res.user) + '</div>' +
       '<div class="num">' + fmtNumber(res.user.number) + ' • ' + countryText(res.user.country) + '</div></div>';
     card.onclick = async () => {
       try { await api('/api/contacts/add', { method: 'POST', body: { userId: res.user.id } }); } catch (e) { }
@@ -905,7 +1032,7 @@ function openProfilePanel() {
   $('#profile-panel').classList.remove('hidden');
   $('#new-chat-panel').classList.add('hidden');
   setAvatar($('#profile-avatar'), state.me);
-  $('#profile-name').textContent = state.me.name;
+  $('#profile-name').innerHTML = nameHtml(state.me);
   $('#profile-username').textContent = '@' + state.me.username;
   $('#profile-number').textContent = fmtNumber(state.me.number);
   $('#profile-country').textContent = countryText(state.me.country);
@@ -994,7 +1121,7 @@ function showCallOverlay(statusText) {
   o.classList.remove('hidden');
   const peer = callPeerInfo();
   setAvatar($('#call-avatar'), peer);
-  $('#call-name').textContent = peer ? peer.name : '-';
+  $('#call-name').innerHTML = nameHtml(peer);
   $('#call-status').textContent = statusText;
   const isVideo = callState.type === 'video';
   $('#remote-video').style.display = isVideo ? 'block' : 'none';
@@ -1028,7 +1155,7 @@ async function onIncomingCall({ fromId, from, callType, sdp, callId }) {
   state.users[fromId] = from;
   incomingCall = { fromId, from, callType, sdp, callId };
   setAvatar($('#incoming-avatar'), from);
-  $('#incoming-name').textContent = from.name;
+  $('#incoming-name').innerHTML = nameHtml(from);
   $('#incoming-type').textContent = callType === 'video' ? '📹 Panggilan video masuk' : '📞 Panggilan suara masuk';
   $('#incoming-call').classList.remove('hidden');
   startRing();

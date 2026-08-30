@@ -59,11 +59,24 @@ if (!db.users.some(u => u.id === BOT_ID)) {
   db.users.push({
     id: BOT_ID, name: 'Mensaje Assistant', username: 'mensaje',
     number: '00000001', country: 'WW', color: '#00a884',
-    createdAt: Date.now(), lastSeen: null, isBot: true
+    createdAt: Date.now(), lastSeen: null, isBot: true, verified: true
   });
   save();
 }
 const BOT = () => db.users.find(u => u.id === BOT_ID);
+
+/* ---------------- akun uji coba (ADMIN) ----------------
+   Masuk dengan: nomor 12345678 + username uji_coba          */
+const DEMO_ID = 'demo-user';
+if (!db.users.some(u => u.number === '12345678')) {
+  db.users.push({
+    id: DEMO_ID, name: 'Akun Uji Coba', username: 'uji_coba',
+    number: '12345678', country: 'ID', color: '#8e44ad',
+    createdAt: Date.now(), lastSeen: null, token: newToken(),
+    isAdmin: true, verified: true, special: true
+  });
+  save();
+}
 
 /* ---------------- presence ---------------- */
 const online = new Map(); // userId -> Set(socketId)
@@ -75,6 +88,7 @@ function pubUser(u) {
   return {
     id: u.id, name: u.name, username: u.username, number: u.number,
     country: u.country, color: u.color, isBot: !!u.isBot,
+    verified: !!u.verified, special: !!u.special, isAdmin: !!u.isAdmin,
     online: u.isBot ? true : online.has(u.id),
     lastSeen: u.isBot ? null : (u.lastSeen || null)
   };
@@ -111,7 +125,8 @@ app.post('/api/register', (req, res) => {
   const user = {
     id: uid(), name, username, country,
     number: genNumber(), token: newToken(),
-    color: colorFor(username), createdAt: Date.now(), lastSeen: null
+    color: colorFor(username), createdAt: Date.now(), lastSeen: null,
+    isAdmin: username === 'admin'   // username "admin" otomatis jadi admin
   };
   db.users.push(user);
   db.contacts[user.id] = [BOT_ID];
@@ -138,6 +153,64 @@ app.post('/api/login', (req, res) => {
 });
 
 app.get('/api/me', auth, (req, res) => res.json({ user: pubUser(req.user) }));
+
+/* ---------------- FITUR ADMIN ---------------- */
+function adminOnly(req, res, next) {
+  if (!req.user.isAdmin) return res.status(403).json({ error: 'Khusus admin 👑' });
+  next();
+}
+function broadcastUserUpdate(u, notice, actorId) {
+  const pub = pubUser(u);
+  if (notice && actorId !== u.id) io.to(u.id).emit('me:updated', { user: pub, notice });
+  io.emit('user:updated', { user: pub });
+}
+
+/* daftar semua pengguna + statistik */
+app.get('/api/admin/users', auth, adminOnly, (req, res) => {
+  res.json({
+    stats: {
+      users: db.users.filter(u => !u.isBot).length,
+      messages: db.messages.length,
+      online: online.size
+    },
+    users: db.users.map(pubUser)
+  });
+});
+
+/* pasang/cabut centang biru (verified) */
+app.post('/api/admin/verify', auth, adminOnly, (req, res) => {
+  const u = byId(String(req.body.userId || ''));
+  if (!u) return res.status(404).json({ error: 'Pengguna tidak ditemukan' });
+  u.verified = !!req.body.verified;
+  save();
+  broadcastUserUpdate(u, u.verified ? 'Selamat! Akun kamu kini terverifikasi ✅' : 'Centang biru kamu dicabut oleh admin', req.user.id);
+  res.json({ user: pubUser(u) });
+});
+
+/* pasang/cabut tampilan khusus (emas/VIP) */
+app.post('/api/admin/special', auth, adminOnly, (req, res) => {
+  const u = byId(String(req.body.userId || ''));
+  if (!u) return res.status(404).json({ error: 'Pengguna tidak ditemukan' });
+  u.special = !!req.body.special;
+  save();
+  broadcastUserUpdate(u, u.special ? 'Kamu mendapat tampilan khusus dari admin ✨' : 'Tampilan khusus kamu dinonaktifkan admin', req.user.id);
+  res.json({ user: pubUser(u) });
+});
+
+/* ubah nomor siapa pun sesuka hati (nomor cantik) */
+app.post('/api/admin/set-number', auth, adminOnly, (req, res) => {
+  const u = byId(String(req.body.userId || ''));
+  if (!u) return res.status(404).json({ error: 'Pengguna tidak ditemukan' });
+  const num = String(req.body.number || '').replace(/\D/g, '');
+  if (!/^\d{4,15}$/.test(num))
+    return res.status(400).json({ error: 'Nomor harus 4–15 digit angka' });
+  if (db.users.some(x => x.number === num && x.id !== u.id))
+    return res.status(409).json({ error: 'Nomor itu sudah dipakai pengguna lain' });
+  u.number = num;
+  save();
+  broadcastUserUpdate(u, 'Nomor kamu diganti admin menjadi ' + fmtNum(num) + ' ✏️', req.user.id);
+  res.json({ user: pubUser(u) });
+});
 
 /* --- cari user berdasarkan nomor --- */
 app.get('/api/users/by-number/:number', auth, (req, res) => {
@@ -385,7 +458,7 @@ io.on('connection', (socket) => {
   });
 });
 
-function fmtNum(n) { return String(n).replace(/(\d{4})(\d{4})/, '$1 $2'); }
+function fmtNum(n) { return String(n).replace(/(\d{4})(?=\d)/g, '$1 '); }
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`✅ Mensaje berjalan di http://0.0.0.0:${PORT}`);

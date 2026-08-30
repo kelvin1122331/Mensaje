@@ -14,6 +14,15 @@ Aplikasi chat web mirip WhatsApp: registrasi dapat nomor acak **8 digit**, kirim
 - 🤖 **Mensaje Assistant** — kontak resmi otomatis yang membalas pesanmu, berguna untuk mencoba sendirian
 - 🌍 100 pilihan negara dengan bendera saat registrasi
 
+## 👑 Fitur Admin
+
+- **Panel Admin** tersembunyi di ikon mahkota (sidebar), berisi statistik (pengguna/online/pesan) dan daftar semua pengguna
+- ✅ **Centang biru** — pasang/cabut lencana verified pada nomor siapa pun
+- ✏️ **Ubah nomor sesuka hati** — admin bisa mengganti nomornya sendiri atau nomor orang lain jadi "nomor cantik" (4–15 digit, harus unik); perubahan langsung terkirim real-time ke pengguna tersebut
+- ✨ **Tampilan khusus** — nama gradasi emas berkilau + cincin avatar emas untuk pengguna VIP
+- **Akun uji coba (sudah admin, verified & spesial):** masuk dengan nomor `12345678` dan username `uji_coba`
+- Cara lain jadi admin: daftar dengan username persis **`admin`**
+
 ## Menjalankan
 
 ```bash
